@@ -1,0 +1,257 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ملجأ كريم - النسخة التجريبية</title>
+    <style>
+        :root { --bg: #0a0a0a; --card: #1a1a1a; --accent: #f39c12; --red: #ff4757; --blue: #2e86de; --green: #2ecc71; }
+        body { background: var(--bg); color: #fff; font-family: sans-serif; margin: 0; text-align: center; overflow-x: hidden; }
+        .container { max-width: 450px; margin: 20px auto; background: var(--card); padding: 20px; border-radius: 20px; border: 1px solid #333; box-shadow: 0 10px 30px rgba(0,0,0,0.5); }
+        
+        /* شاشة انتقال الأيام */
+        .day-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: #000; display: flex; flex-direction: column; align-items: center; justify-content: center; z-index: 9999; transition: 0.5s; }
+        .day-text { font-size: 50px; color: var(--red); font-weight: bold; text-shadow: 0 0 20px var(--red); }
+
+        .game-title { color: var(--accent); font-size: 24px; font-weight: bold; margin-bottom: 20px; border-bottom: 2px solid #333; padding-bottom: 10px; }
+        
+        .stats { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 10px; margin-bottom: 20px; }
+        .stat-item { background: #000; padding: 10px; border-radius: 12px; border-bottom: 3px solid var(--accent); }
+
+        .report { background: #000; padding: 15px; border-radius: 12px; margin: 15px 0; text-align: right; border-right: 5px solid var(--red); font-size: 12px; }
+        
+        .char-card { background: #252525; padding: 15px; margin: 12px 0; border-radius: 15px; border: 1px solid #333; }
+        .health-bar { height: 6px; background: #333; border-radius: 3px; margin: 8px 0; overflow: hidden; }
+        .health-fill { height: 100%; background: var(--green); transition: 0.5s; }
+
+        .btn { border: none; padding: 10px 15px; border-radius: 8px; color: #fff; cursor: pointer; font-weight: bold; transition: 0.2s; }
+        .btn:active { transform: scale(0.95); }
+        .btn-next { background: var(--red); width: 100%; padding: 15px; font-size: 18px; margin-top: 10px; }
+        
+        /* شاشة اختيار الرحلة */
+        .scout-modal { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: rgba(0,0,0,0.95); z-index: 5000; display: flex; align-items: center; justify-content: center; }
+        .modal-content { background: #222; padding: 20px; border-radius: 15px; width: 85%; border: 1px solid var(--accent); }
+        .item-chip { display: inline-block; padding: 8px; margin: 5px; background: #444; border-radius: 5px; cursor: pointer; border: 1px solid transparent; }
+        .item-chip.selected { background: var(--green); border-color: #fff; }
+
+        .hidden { display: none; }
+        .fade-out { opacity: 0; pointer-events: none; }
+    </style>
+</head>
+<body>
+
+<div id="dayScreen" class="day-overlay hidden">
+    <div class="day-text" id="bigDayText">اليوم 1</div>
+    <p style="color: #666; margin-top: 10px;">ملجأ كريم - النسخة التجريبية</p>
+</div>
+
+<div class="container">
+    <div class="game-title">ملجأ كريم <span style="font-size: 12px; color: #666;">Beta</span></div>
+
+    <div id="setupUI">
+        <h3 style="color:var(--accent)">تجهيز المخزن</h3>
+        <p style="font-size: 12px; color: #888;">اختر 10 قطع لبدء النجاة</p>
+        <div style="display: flex; flex-wrap: wrap; justify-content: center;">
+            <button class="btn" style="background:#333; margin:5px;" onclick="pick('food')">طعام 🥫</button>
+            <button class="btn" style="background:#333; margin:5px;" onclick="pick('water')">مياه 💧</button>
+            <button class="btn" style="background:#333; margin:5px;" onclick="pick('gun')">سلاح 🔫</button>
+            <button class="btn" style="background:#333; margin:5px;" onclick="pick('mask')">قناع 🎭</button>
+            <button class="btn" style="background:#333; margin:5px;" onclick="pick('med')">علاج 💊</button>
+        </div>
+        <p>القطع المختارة: <span id="sCount" style="color:var(--accent); font-weight:bold;">0</span>/10</p>
+        <button class="btn btn-next" id="startBtn" onclick="startGame()" disabled style="background:var(--green)">دخول الملجأ</button>
+    </div>
+
+    <div id="gameUI" class="hidden">
+        <div class="stats">
+            <div class="stat-item">🥫 <span id="fVal">0</span></div>
+            <div class="stat-item">💧 <span id="wVal">0</span></div>
+            <div class="stat-item">📅 يوم: <span id="dVal">1</span></div>
+        </div>
+
+        <div class="report">
+            <strong>📋 تقرير الملجأ:</strong>
+            <div id="reportContent">الوضع آمن حتى الآن.</div>
+        </div>
+
+        <div id="familyList"></div>
+
+        <button id="scoutBtn" class="btn hidden" style="background:var(--blue); width:100%; margin-bottom:10px; padding:15px;" onclick="openScoutModal()">إرسال رحلة استكشافية 🎒</button>
+        <button class="btn btn-next" onclick="nextDay()">إنهاء اليوم</button>
+    </div>
+</div>
+
+<div id="scoutModal" class="scout-modal hidden">
+    <div class="modal-content">
+        <h3>تجهيز المستكشف</h3>
+        <p>من سيخرج للمخاطرة؟</p>
+        <div id="charOptions"></div>
+        <hr style="border: 0; border-top: 1px solid #444; margin: 15px 0;">
+        <p>ماذا سيأخذ معه؟</p>
+        <div id="itemOptions"></div>
+        <br><br>
+        <button class="btn" style="background:var(--green); width:100%; padding:12px;" onclick="confirmScout()">انطلق الآن</button>
+        <button class="btn" style="background:#555; width:100%; margin-top:10px;" onclick="closeScoutModal()">تراجع</button>
+    </div>
+</div>
+
+<script>
+    let food=0, water=0, meds=0, gun=false, mask=false, slots=0, day=1;
+    let selectedChar = null, selectedItem = null;
+    let family = [
+        { name: "كريم", health: 100, thirst: 0, alive: true, scouting: false },
+        { name: "سيف", health: 100, thirst: 0, alive: true, scouting: false },
+        { name: "آدم", health: 100, thirst: 0, alive: true, scouting: false }
+    ];
+
+    function pick(item) {
+        if (slots >= 10) return;
+        if (item === 'food') food += 5;
+        else if (item === 'water') water += 5;
+        else if (item === 'gun') gun = true;
+        else if (item === 'mask') mask = true;
+        else if (item === 'med') meds += 2;
+        slots++;
+        document.getElementById('sCount').innerText = slots;
+        document.getElementById('startBtn').disabled = false;
+    }
+
+    function startGame() {
+        showSplash();
+        document.getElementById('setupUI').classList.add('hidden');
+        document.getElementById('gameUI').classList.remove('hidden');
+        render();
+    }
+
+    function showSplash() {
+        const s = document.getElementById('dayScreen');
+        document.getElementById('bigDayText').innerText = "اليوم " + day;
+        s.classList.remove('hidden', 'fade-out');
+        setTimeout(() => s.classList.add('fade-out'), 1000);
+        setTimeout(() => s.classList.add('hidden'), 1500);
+    }
+
+    function render() {
+        document.getElementById('fVal').innerText = food;
+        document.getElementById('wVal').innerText = water;
+        document.getElementById('dVal').innerText = day;
+
+        let rText = "";
+        family.forEach(p => {
+            if (!p.alive) return;
+            if (p.thirst > 1) rText += `• ${p.name} يعاني من الجفاف الشديد!<br>`;
+            else if (p.thirst > 0) rText += `• ${p.name} يحتاج للماء.<br>`;
+        });
+        document.getElementById('reportContent').innerHTML = rText || "الجميع بصحة جيدة داخل الملجأ.";
+
+        const list = document.getElementById('familyList');
+        list.innerHTML = "";
+        family.forEach((p, i) => {
+            if (!p.alive) return;
+            list.innerHTML += `
+                <div class="char-card">
+                    <div style="display:flex; justify-content:space-between">
+                        <strong>${p.name}</strong> <span>${p.scouting ? '🎒 بالخارج' : ''}</span>
+                    </div>
+                    <div class="health-bar"><div class="health-fill" style="width:${p.health}%; background:${p.health < 40 ? 'var(--red)' : 'var(--green)'}"></div></div>
+                    ${!p.scouting ? `
+                    <div style="display:grid; grid-template-columns:1fr 1fr; gap:5px;">
+                        <button class="btn" style="background:var(--accent)" onclick="action(${i},'f')">طعام</button>
+                        <button class="btn" style="background:var(--blue)" onclick="action(${i},'w')">مياه</button>
+                    </div>` : ''}
+                </div>`;
+        });
+
+        if (day >= 3 && family.some(p => p.alive && !p.scouting)) {
+            document.getElementById('scoutBtn').classList.remove('hidden');
+        } else {
+            document.getElementById('scoutBtn').classList.add('hidden');
+        }
+    }
+
+    function action(i, type) {
+        if (type === 'f' && food > 0) { food--; family[i].health = Math.min(100, family[i].health + 5); }
+        if (type === 'w' && water > 0) { water--; family[i].thirst = 0; family[i].health = Math.min(100, family[i].health + 10); }
+        render();
+    }
+
+    function openScoutModal() {
+        const modal = document.getElementById('scoutModal');
+        const charDiv = document.getElementById('charOptions');
+        const itemDiv = document.getElementById('itemOptions');
+        selectedChar = null; selectedItem = null;
+        
+        charDiv.innerHTML = "";
+        family.forEach((p, i) => {
+            if (p.alive && !p.scouting) {
+                charDiv.innerHTML += `<button class="btn" style="margin:5px; background:#444" id="cbtn${i}" onclick="selectChar(${i})">${p.name}</button>`;
+            }
+        });
+
+        itemDiv.innerHTML = "";
+        if(gun) itemDiv.innerHTML += `<span class="item-chip" id="it_gun" onclick="selectItem('gun')">🔫 سلاح</span>`;
+        if(mask) itemDiv.innerHTML += `<span class="item-chip" id="it_mask" onclick="selectItem('mask')">🎭 قناع</span>`;
+        if(meds > 0) itemDiv.innerHTML += `<span class="item-chip" id="it_med" onclick="selectItem('med')">💊 علاج</span>`;
+        if(itemDiv.innerHTML === "") itemDiv.innerHTML = "<small style='color:#666'>لا توجد أدوات متاحة</small>";
+
+        modal.classList.remove('hidden');
+    }
+
+    function selectChar(i) {
+        selectedChar = i;
+        family.forEach((_, idx) => {
+            const btn = document.getElementById('cbtn'+idx);
+            if(btn) btn.style.background = (idx === i) ? "var(--accent)" : "#444";
+        });
+    }
+
+    function selectItem(type) {
+        selectedItem = type;
+        ["it_gun", "it_mask", "it_med"].forEach(id => {
+            const el = document.getElementById(id);
+            if(el) el.classList.remove('selected');
+        });
+        document.getElementById('it_'+type).classList.add('selected');
+    }
+
+    function confirmScout() {
+        if (selectedChar === null) return alert("اختار المستكشف الأول!");
+        family[selectedChar].scouting = true;
+        family[selectedChar].tool = selectedItem;
+        if(selectedItem === 'med') meds--;
+        closeScoutModal();
+        render();
+    }
+
+    function closeScoutModal() { document.getElementById('scoutModal').classList.add('hidden'); }
+
+    function nextDay() {
+        day++;
+        family.forEach(p => {
+            if (!p.alive || p.scouting) return;
+            p.thirst++;
+            if (p.thirst > 1) p.health -= 35;
+            if (p.health <= 0) { p.health = 0; p.alive = false; }
+        });
+
+        family.forEach(p => {
+            if (p.scouting) {
+                p.scouting = false;
+                let bonus = p.tool === 'gun' ? 7 : (p.tool === 'mask' ? 5 : 2);
+                let found = Math.floor(Math.random() * 5) + bonus;
+                food += found; water += found;
+                alert(`تقرير الرحلة: عاد ${p.name} ومعه ${found} مؤن جديدة!`);
+            }
+        });
+
+        if (family.every(p => !p.alive)) {
+            alert("مات الجميع! صمد ملجأ كريم لمدة " + (day-1) + " يوم.");
+            location.reload();
+        } else {
+            showSplash();
+            render();
+        }
+    }
+</script>
+</body>
+</html>
